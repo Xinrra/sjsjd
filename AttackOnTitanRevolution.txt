@@ -1,0 +1,212 @@
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+local Window = Rayfield:CreateWindow({
+    Name = "Xex", LoadingTitle = "Xex", LoadingSubtitle = "",
+    Theme = "Default", DisableRayfieldPrompts = false, DisableBuildWarnings = false,
+    ConfigurationSaving = { Enabled = false }, KeySystem = false,
+})
+local RunService       = game:GetService("RunService")
+local Players          = game:GetService("Players")
+local Lighting         = game:GetService("Lighting")
+local HttpService      = game:GetService("HttpService")
+local UserInputService = game:GetService("UserInputService")
+local localPlayer      = Players.LocalPlayer
+local workspace        = game:GetService("Workspace")
+local TitansFolder     = workspace:FindFirstChild("Titans")
+
+local espEnabled=false; local napeEspEnabled=false; local hitboxEnabled=false; local hitboxSize=10
+local espObjects={}; local napeEspObjects={}; local originalNapeSizes={}
+local espVisibleColor=Color3.fromRGB(255,181,0)
+local rgbEnabled=false; local rgbHue=0; local rgbSpeed=0.7; local rgbLoop=nil
+local auroraEnabled=false; local originalLighting={}; local fogOriginal={}
+local noInjuriesEnabled=false; local noInjuriesLoop=nil
+
+local function getNape(titan)
+    local hitboxes=titan:FindFirstChild("Hitboxes"); if not hitboxes then return nil end
+    local hit=hitboxes:FindFirstChild("Hit"); if not hit then return nil end
+    return hit:FindFirstChild("Nape")
+end
+
+local function createESP(titan)
+    if not titan or not titan:IsA("Model") then return end
+    local rootPart=titan:FindFirstChild("HumanoidRootPart") or titan.PrimaryPart; if not rootPart then return end
+    local billboard=Instance.new("BillboardGui"); billboard.Name="TitanESP"; billboard.AlwaysOnTop=true
+    billboard.Size=UDim2.new(0,120,0,40); billboard.StudsOffset=Vector3.new(0,4,0); billboard.Adornee=rootPart
+    local label=Instance.new("TextLabel"); label.Name="ESPLabel"; label.BackgroundTransparency=1
+    label.Size=UDim2.new(1,0,1,0); label.TextColor3=espVisibleColor; label.TextStrokeTransparency=0
+    label.TextStrokeColor3=Color3.fromRGB(0,0,0); label.Font=Enum.Font.GothamBold
+    label.TextSize=13; label.Text="TITAN"; label.Parent=billboard; billboard.Parent=rootPart
+    local highlight=Instance.new("Highlight"); highlight.Name="TitanGlow"
+    highlight.FillColor=espVisibleColor; highlight.OutlineColor=espVisibleColor
+    highlight.FillTransparency=0.6; highlight.OutlineTransparency=0
+    highlight.DepthMode=Enum.HighlightDepthMode.AlwaysOnTop; highlight.Parent=titan
+    espObjects[titan]={billboard=billboard,label=label,root=rootPart,highlight=highlight}
+end
+
+local function removeESP(titan) if espObjects[titan] then if espObjects[titan].billboard then espObjects[titan].billboard:Destroy() end if espObjects[titan].highlight then espObjects[titan].highlight:Destroy() end espObjects[titan]=nil end end
+local function clearAllESP() for titan in pairs(espObjects) do removeESP(titan) end end
+local function refreshESP() clearAllESP(); if not espEnabled then return end TitansFolder=workspace:FindFirstChild("Titans"); if not TitansFolder then return end for _,titan in ipairs(TitansFolder:GetChildren()) do createESP(titan) end end
+
+local function createNapeESP(titan)
+    if not titan or not titan:IsA("Model") then return end
+    local nape=getNape(titan); if not nape then return end
+    local box=Instance.new("SelectionBox"); box.Name="NapeESPBox"; box.Color3=espVisibleColor
+    box.LineThickness=0.08; box.SurfaceTransparency=0.5; box.SurfaceColor3=espVisibleColor
+    box.Adornee=nape; box.Parent=workspace
+    local billboard=Instance.new("BillboardGui"); billboard.Name="NapeESPLabel"; billboard.AlwaysOnTop=true
+    billboard.Size=UDim2.new(0,80,0,30); billboard.StudsOffset=Vector3.new(0,2,0); billboard.Adornee=nape
+    local label=Instance.new("TextLabel"); label.BackgroundTransparency=1; label.Size=UDim2.new(1,0,1,0)
+    label.TextColor3=espVisibleColor; label.TextStrokeTransparency=0; label.TextStrokeColor3=Color3.fromRGB(0,0,0)
+    label.Font=Enum.Font.GothamBold; label.TextSize=13; label.Text="NAPE"; label.Parent=billboard; billboard.Parent=nape
+    napeEspObjects[titan]={box=box,billboard=billboard,label=label}
+end
+
+local function removeNapeESP(titan) if napeEspObjects[titan] then if napeEspObjects[titan].box then napeEspObjects[titan].box:Destroy() end if napeEspObjects[titan].billboard then napeEspObjects[titan].billboard:Destroy() end napeEspObjects[titan]=nil end end
+local function clearAllNapeESP() for titan in pairs(napeEspObjects) do removeNapeESP(titan) end end
+local function refreshNapeESP() clearAllNapeESP(); if not napeEspEnabled then return end TitansFolder=workspace:FindFirstChild("Titans"); if not TitansFolder then return end for _,titan in ipairs(TitansFolder:GetChildren()) do createNapeESP(titan) end end
+
+local function expandNape(titan,size) local nape=getNape(titan); if not nape then return end if not originalNapeSizes[titan] then originalNapeSizes[titan]=nape.Size end pcall(function() nape.Locked=false end) local orig=originalNapeSizes[titan] pcall(function() nape.Size=Vector3.new(orig.X+size,orig.Y+size,orig.Z+size) end) end
+local function restoreNape(titan) local nape=getNape(titan); if not nape then return end if originalNapeSizes[titan] then pcall(function() nape.Size=originalNapeSizes[titan] end) originalNapeSizes[titan]=nil end end
+local function clearAllHitboxes() TitansFolder=workspace:FindFirstChild("Titans"); if not TitansFolder then return end for _,titan in ipairs(TitansFolder:GetChildren()) do restoreNape(titan) end end
+local function refreshHitboxes() TitansFolder=workspace:FindFirstChild("Titans"); if not TitansFolder then return end for _,titan in ipairs(TitansFolder:GetChildren()) do expandNape(titan,hitboxSize) end end
+
+TitansFolder=workspace:FindFirstChild("Titans")
+if TitansFolder then
+    TitansFolder.ChildAdded:Connect(function(child) task.wait(0.5) if espEnabled then createESP(child) end if napeEspEnabled then createNapeESP(child) end if hitboxEnabled then expandNape(child,hitboxSize) end end)
+    TitansFolder.ChildRemoved:Connect(function(child) removeESP(child); removeNapeESP(child); originalNapeSizes[child]=nil end)
+end
+
+local espUpdateInterval=0; local hrp_cache=nil
+Players.LocalPlayer.CharacterAdded:Connect(function(char) hrp_cache=char:WaitForChild("HumanoidRootPart") end)
+RunService.RenderStepped:Connect(function(dt)
+    if not espEnabled then return end
+    espUpdateInterval+=dt; if espUpdateInterval<0.08 then return end; espUpdateInterval=0
+    local hrp=hrp_cache or (localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart")); if not hrp then return end
+    for titan,obj in pairs(espObjects) do
+        if obj.root and obj.root.Parent and obj.label then
+            local dist=math.floor((hrp.Position-obj.root.Position).Magnitude)
+            obj.label.Text="TITAN ["..dist.."m]"; obj.label.TextColor3=espVisibleColor
+            if obj.highlight then obj.highlight.FillColor=espVisibleColor; obj.highlight.OutlineColor=espVisibleColor end
+            if napeEspObjects[titan] then local nobj=napeEspObjects[titan] if nobj.label then nobj.label.TextColor3=espVisibleColor end if nobj.box then nobj.box.Color3=espVisibleColor; nobj.box.SurfaceColor3=espVisibleColor end end
+        end
+    end
+end)
+
+local function saveOriginalLighting()
+    originalLighting.Ambient=Lighting.Ambient; originalLighting.OutdoorAmbient=Lighting.OutdoorAmbient
+    originalLighting.FogColor=Lighting.FogColor; originalLighting.FogEnd=Lighting.FogEnd; originalLighting.FogStart=Lighting.FogStart
+    originalLighting.Brightness=Lighting.Brightness; originalLighting.ClockTime=Lighting.ClockTime
+    originalLighting.GeographicLatitude=Lighting.GeographicLatitude; originalLighting.ColorShift_Top=Lighting.ColorShift_Top
+    local sky=Lighting:FindFirstChildOfClass("Sky")
+    if sky then originalLighting.hadSky=true; originalLighting.SkyboxBk=sky.SkyboxBk; originalLighting.SkyboxDn=sky.SkyboxDn; originalLighting.SkyboxFt=sky.SkyboxFt; originalLighting.SkyboxLf=sky.SkyboxLf; originalLighting.SkyboxRt=sky.SkyboxRt; originalLighting.SkyboxUp=sky.SkyboxUp; originalLighting.StarCount=sky.StarCount; originalLighting.MoonAngularSize=sky.MoonAngularSize; originalLighting.SunAngularSize=sky.SunAngularSize else originalLighting.hadSky=false end
+    local atmo=Lighting:FindFirstChildOfClass("Atmosphere")
+    if atmo then originalLighting.hadAtmo=true; originalLighting.atmoDensity=atmo.Density; originalLighting.atmoOffset=atmo.Offset; originalLighting.atmoColor=atmo.Color; originalLighting.atmoDecay=atmo.Decay; originalLighting.atmoGlare=atmo.Glare; originalLighting.atmoHaze=atmo.Haze else originalLighting.hadAtmo=false end
+end
+
+local function applyAuroraSky()
+    saveOriginalLighting()
+    Lighting.Ambient=Color3.fromRGB(140,120,180); Lighting.OutdoorAmbient=Color3.fromRGB(160,140,200)
+    Lighting.Brightness=5; Lighting.ClockTime=0; Lighting.GeographicLatitude=70
+    Lighting.FogColor=Color3.fromRGB(60,40,90); Lighting.FogEnd=4000; Lighting.FogStart=2000
+    local oldSky=Lighting:FindFirstChildOfClass("Sky"); if oldSky then oldSky:Destroy() end
+    local sky=Instance.new("Sky"); sky.SkyboxBk="rbxassetid://6444884337"; sky.SkyboxDn="rbxassetid://6444884337"; sky.SkyboxFt="rbxassetid://6444884337"; sky.SkyboxLf="rbxassetid://6444884337"; sky.SkyboxRt="rbxassetid://6444884337"; sky.SkyboxUp="rbxassetid://6444884337"; sky.StarCount=3000; sky.MoonAngularSize=11; sky.Parent=Lighting
+    Lighting.ColorShift_Top=Color3.fromRGB(180,0,0)
+    local oldAtmo=Lighting:FindFirstChildOfClass("Atmosphere"); if oldAtmo then oldAtmo:Destroy() end
+    local atmo=Instance.new("Atmosphere"); atmo.Density=0.2; atmo.Offset=0.25; atmo.Color=Color3.fromRGB(50,200,160); atmo.Decay=Color3.fromRGB(100,30,150); atmo.Glare=0.3; atmo.Haze=1.2; atmo.Parent=Lighting
+    local oldBloom=Lighting:FindFirstChildOfClass("BloomEffect"); if oldBloom then oldBloom:Destroy() end
+    local bloom=Instance.new("BloomEffect"); bloom.Intensity=0.8; bloom.Size=24; bloom.Threshold=0.95; bloom.Parent=Lighting
+    local oldRays=Lighting:FindFirstChildOfClass("SunRaysEffect"); if oldRays then oldRays:Destroy() end
+    local rays=Instance.new("SunRaysEffect"); rays.Intensity=0.25; rays.Spread=0.8; rays.Parent=Lighting
+    if not workspace.Terrain:FindFirstChildOfClass("Clouds") then local clouds=Instance.new("Clouds"); clouds.Cover=0.45; clouds.Density=0.7; clouds.Color=Color3.fromRGB(100,80,160); clouds.Parent=workspace.Terrain end
+    local oldCC=Lighting:FindFirstChildOfClass("ColorCorrectionEffect"); if oldCC then oldCC:Destroy() end
+    local cc=Instance.new("ColorCorrectionEffect"); cc.Brightness=0.05; cc.Contrast=0.08; cc.Saturation=0.5; cc.TintColor=Color3.fromRGB(180,230,210); cc.Parent=Lighting
+end
+
+local function restoreOriginalLighting()
+    if not originalLighting.Ambient then return end
+    Lighting.Ambient=originalLighting.Ambient; Lighting.OutdoorAmbient=originalLighting.OutdoorAmbient; Lighting.FogColor=originalLighting.FogColor; Lighting.FogEnd=originalLighting.FogEnd; Lighting.FogStart=originalLighting.FogStart; Lighting.Brightness=originalLighting.Brightness; Lighting.ClockTime=originalLighting.ClockTime; Lighting.GeographicLatitude=originalLighting.GeographicLatitude; Lighting.ColorShift_Top=originalLighting.ColorShift_Top or Color3.fromRGB(0,0,0)
+    local sky=Lighting:FindFirstChildOfClass("Sky"); if sky then sky:Destroy() end
+    if originalLighting.hadSky then local newSky=Instance.new("Sky"); newSky.SkyboxBk=originalLighting.SkyboxBk; newSky.SkyboxDn=originalLighting.SkyboxDn; newSky.SkyboxFt=originalLighting.SkyboxFt; newSky.SkyboxLf=originalLighting.SkyboxLf; newSky.SkyboxRt=originalLighting.SkyboxRt; newSky.SkyboxUp=originalLighting.SkyboxUp; newSky.StarCount=originalLighting.StarCount; newSky.MoonAngularSize=originalLighting.MoonAngularSize; newSky.SunAngularSize=originalLighting.SunAngularSize; newSky.Parent=Lighting end
+    local atmo=Lighting:FindFirstChildOfClass("Atmosphere"); if atmo then atmo:Destroy() end
+    if originalLighting.hadAtmo then local newAtmo=Instance.new("Atmosphere"); newAtmo.Density=originalLighting.atmoDensity; newAtmo.Offset=originalLighting.atmoOffset; newAtmo.Color=originalLighting.atmoColor; newAtmo.Decay=originalLighting.atmoDecay; newAtmo.Glare=originalLighting.atmoGlare; newAtmo.Haze=originalLighting.atmoHaze; newAtmo.Parent=Lighting end
+    for _,cls in ipairs({"ColorCorrectionEffect","BloomEffect","SunRaysEffect"}) do local obj=Lighting:FindFirstChildOfClass(cls); if obj then obj:Destroy() end end
+    local clouds=workspace.Terrain:FindFirstChildOfClass("Clouds"); if clouds then clouds:Destroy() end
+end
+
+local function applyRGBToModel(model,color) for _,part in ipairs(model:GetDescendants()) do if part:IsA("BasePart") and part.Name~="HumanoidRootPart" then pcall(function() part.Color=color; part.Material=Enum.Material.Neon end) end end end
+local function applyRGBToTools(char,color) for _,obj in ipairs(char:GetChildren()) do if obj:IsA("Tool") then for _,part in ipairs(obj:GetDescendants()) do if part:IsA("BasePart") then pcall(function() part.Color=color; part.Material=Enum.Material.Neon end) end end end end end
+local function startRGB() rgbLoop=RunService.Heartbeat:Connect(function(dt) rgbHue=(rgbHue+dt*rgbSpeed)%1; local color=Color3.fromHSV(rgbHue,1,1); local lchar=localPlayer.Character; if lchar then applyRGBToModel(lchar,color); applyRGBToTools(lchar,color) end end) end
+local function stopRGB() if rgbLoop then rgbLoop:Disconnect(); rgbLoop=nil end end
+
+local function fireKey(keyCode)
+    local vim=game:GetService("VirtualInputManager")
+    if vim then pcall(function() vim:SendKeyEvent(true,keyCode,false,game); task.wait(0.1); vim:SendKeyEvent(false,keyCode,false,game) end)
+    else local inputObject={KeyCode=keyCode,UserInputType=Enum.UserInputType.Keyboard,UserInputState=Enum.UserInputState.Begin}; UserInputService.InputBegan:Fire(inputObject,false); task.wait(0.1); inputObject.UserInputState=Enum.UserInputState.End; UserInputService.InputEnded:Fire(inputObject,false) end
+end
+
+local function clearInjuries() local characters=workspace:FindFirstChild("Characters"); if not characters then return end for _,model in ipairs(characters:GetChildren()) do local injuries=model:FindFirstChild("Injuries"); if injuries then pcall(function() injuries:Destroy() end) end end end
+local function startNoInjuries() clearInjuries(); local characters=workspace:FindFirstChild("Characters"); if characters then noInjuriesLoop=characters.DescendantAdded:Connect(function(obj) if obj.Name=="Injuries" then task.defer(function() pcall(function() obj:Destroy() end) end) end end) end end
+local function stopNoInjuries() if noInjuriesLoop then noInjuriesLoop:Disconnect(); noInjuriesLoop=nil end end
+
+local TitansTab=Window:CreateTab("Titans",4483362458)
+TitansTab:CreateToggle({ Name="Titan ESP", CurrentValue=false, Flag="TitanESP", Callback=function(value) espEnabled=value; refreshESP() end })
+TitansTab:CreateColorPicker({ Name="ESP Color", Color=Color3.fromRGB(255,181,0), Flag="ESPVisibleColor", Callback=function(value) espVisibleColor=value; refreshESP(); refreshNapeESP() end })
+TitansTab:CreateToggle({ Name="Nape ESP", CurrentValue=false, Flag="NapeESP", Callback=function(value) napeEspEnabled=value; refreshNapeESP() end })
+TitansTab:CreateToggle({ Name="Nape Extender", CurrentValue=false, Flag="TitanHitbox", Callback=function(value) hitboxEnabled=value; if hitboxEnabled then refreshHitboxes() else clearAllHitboxes() end end })
+TitansTab:CreateSlider({ Name="Nape Size", Range={0,50}, Increment=1, Suffix=" studs", CurrentValue=10, Flag="HitboxSize", Callback=function(value) hitboxSize=value; if hitboxEnabled then refreshHitboxes() end end })
+
+local comboEnabled=false
+TitansTab:CreateToggle({ Name="Combo", CurrentValue=false, Flag="ComboToggle", Callback=function(value) comboEnabled=value; if value then Rayfield:Notify({Title="Combo",Content="Press [1] or [2] to bring titans & combo.\nRequires Drill Thrust + Torrential Steel in slots 1 & 2.",Duration=5}) end end })
+
+local freezePullEnabled=false
+TitansTab:CreateToggle({ Name="Bring Titans", CurrentValue=false, Flag="FreezePull", Callback=function(value)
+    freezePullEnabled=value
+    if freezePullEnabled then
+        local char=localPlayer.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart"); if not hrp then return end
+        TitansFolder=workspace:FindFirstChild("Titans"); if not TitansFolder then return end
+        local titans=TitansFolder:GetChildren(); local count=#titans
+        for i,titan in ipairs(titans) do if titan:IsA("Model") then local root=titan:FindFirstChild("HumanoidRootPart") or titan.PrimaryPart; if root then local offset=CFrame.new((i-1)*4-(count*2),0,-10); pcall(function() root.CFrame=hrp.CFrame*offset; root.Anchored=true; root.AssemblyLinearVelocity=Vector3.zero; root.AssemblyAngularVelocity=Vector3.zero end) end; local hum=titan:FindFirstChildOfClass("Humanoid"); if hum then pcall(function() hum.WalkSpeed=0; hum.JumpPower=0 end) end end end
+        Rayfield:Notify({Title="Freeze & Pull",Content="Titans frozen in front of you.",Duration=2})
+    else
+        TitansFolder=workspace:FindFirstChild("Titans"); if TitansFolder then for _,titan in ipairs(TitansFolder:GetChildren()) do local root=titan:FindFirstChild("HumanoidRootPart") or titan.PrimaryPart; if root then pcall(function() root.Anchored=false end) end; local hum=titan:FindFirstChildOfClass("Humanoid"); if hum then pcall(function() hum.WalkSpeed=16; hum.JumpPower=50 end) end end end
+        Rayfield:Notify({Title="Freeze & Pull",Content="Titans released.",Duration=2})
+    end
+end })
+
+local VisualsTab=Window:CreateTab("Visuals",4483362458)
+VisualsTab:CreateToggle({ Name="Remove Fog", CurrentValue=false, Flag="RemoveFog", Callback=function(value) if value then fogOriginal.FogEnd=Lighting.FogEnd; fogOriginal.FogStart=Lighting.FogStart; Lighting.FogEnd=100000; Lighting.FogStart=100000 else Lighting.FogEnd=fogOriginal.FogEnd or 100000; Lighting.FogStart=fogOriginal.FogStart or 0 end end })
+VisualsTab:CreateToggle({ Name="Aurora Sky", CurrentValue=false, Flag="AuroraSky", Callback=function(value) auroraEnabled=value; if auroraEnabled then applyAuroraSky(); Rayfield:Notify({Title="Aurora Sky",Content="Applied.",Duration=2}) else restoreOriginalLighting(); Rayfield:Notify({Title="Aurora Sky",Content="Restored.",Duration=2}) end end })
+VisualsTab:CreateToggle({ Name="RGB Everything", CurrentValue=false, Flag="RGBToggle", Callback=function(value) rgbEnabled=value; if rgbEnabled then startRGB(); Rayfield:Notify({Title="RGB",Content="RGB mode on.",Duration=2}) else stopRGB(); Rayfield:Notify({Title="RGB",Content="RGB mode off.",Duration=2}) end end })
+
+local WorldTab=Window:CreateTab("World",4483362458)
+WorldTab:CreateToggle({ Name="No Injuries", CurrentValue=false, Flag="NoInjuries", Callback=function(value) noInjuriesEnabled=value; if noInjuriesEnabled then startNoInjuries(); Rayfield:Notify({Title="No Injuries",Content="Injuries removed.",Duration=2}) else stopNoInjuries(); Rayfield:Notify({Title="No Injuries",Content="Disabled.",Duration=2}) end end })
+
+local UtilityTab=Window:CreateTab("Utility",4483362458)
+UtilityTab:CreateButton({ Name="TP to Gas", Callback=function()
+    local char=localPlayer.Character; local hrp=char and char:FindFirstChild("HumanoidRootPart"); if not hrp then Rayfield:Notify({Title="TP to Gas",Content="Character not found.",Duration=2}); return end
+    local best,bestDist=nil,math.huge
+    local function searchForGas(parent) for _,obj in ipairs(parent:GetChildren()) do if obj.Name=="GasTanks" and obj:IsA("Model") then local refill=obj:FindFirstChild("Refill") or obj.PrimaryPart or obj:FindFirstChildOfClass("BasePart"); if refill then local dist=(hrp.Position-refill.Position).Magnitude; if dist<bestDist then bestDist=dist; best=refill end end end if obj:IsA("Folder") or obj:IsA("Model") then searchForGas(obj) end end end
+    searchForGas(workspace)
+    if not best then Rayfield:Notify({Title="TP to Gas",Content="No GasTanks found.",Duration=3}); return end
+    local TweenService=game:GetService("TweenService"); local targetCFrame=CFrame.new(best.Position+Vector3.new(0,5,0))
+    local tween=TweenService:Create(hrp,TweenInfo.new(1.5,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),{CFrame=targetCFrame})
+    Rayfield:Notify({Title="TP to Gas",Content="Tweening to gas...",Duration=2}); tween:Play(); tween.Completed:Wait()
+    local endTime=tick()+5; while tick()<endTime do fireKey(Enum.KeyCode.R); task.wait(0.2) end
+end })
+
+local SettingsTab=Window:CreateTab("Settings",4483362458)
+local CONFIG_PATH="XexConfig.json"
+local function getSettings() return {espEnabled=espEnabled,napeEspEnabled=napeEspEnabled,hitboxEnabled=hitboxEnabled,hitboxSize=hitboxSize,espVisibleColor={espVisibleColor.R,espVisibleColor.G,espVisibleColor.B},rgbEnabled=rgbEnabled,auroraEnabled=auroraEnabled} end
+SettingsTab:CreateButton({ Name="Save Config", Callback=function() local ok,err=pcall(function() writefile(CONFIG_PATH,HttpService:JSONEncode(getSettings())) end); if ok then Rayfield:Notify({Title="Config",Content="Config saved.",Duration=2}) else Rayfield:Notify({Title="Config",Content="Save failed: "..tostring(err),Duration=4}) end end })
+SettingsTab:CreateButton({ Name="Load Config", Callback=function()
+    local ok,err=pcall(function()
+        local data=HttpService:JSONDecode(readfile(CONFIG_PATH))
+        if data.espVisibleColor then espVisibleColor=Color3.fromRGB(data.espVisibleColor[1]*255,data.espVisibleColor[2]*255,data.espVisibleColor[3]*255); refreshESP(); refreshNapeESP() end
+        if data.hitboxSize then hitboxSize=data.hitboxSize; if hitboxEnabled then refreshHitboxes() end end
+        if data.espEnabled~=nil and data.espEnabled~=espEnabled then espEnabled=data.espEnabled; refreshESP() end
+        if data.napeEspEnabled~=nil and data.napeEspEnabled~=napeEspEnabled then napeEspEnabled=data.napeEspEnabled; refreshNapeESP() end
+        if data.hitboxEnabled~=nil and data.hitboxEnabled~=hitboxEnabled then hitboxEnabled=data.hitboxEnabled; if hitboxEnabled then refreshHitboxes() else clearAllHitboxes() end end
+        if data.rgbEnabled~=nil and data.rgbEnabled~=rgbEnabled then rgbEnabled=data.rgbEnabled; if rgbEnabled then startRGB() else stopRGB() end end
+        if data.auroraEnabled~=nil and data.auroraEnabled~=auroraEnabled then auroraEnabled=data.auroraEnabled; if auroraEnabled then applyAuroraSky() else restoreOriginalLighting() end end
+    end)
+    if ok then Rayfield:Notify({Title="Config",Content="Config loaded.",Duration=2}) else Rayfield:Notify({Title="Config",Content="Load failed: "..tostring(err),Duration=4}) end
+end })
